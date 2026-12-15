@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Asaraf AI Outbound Interviewer — Admin Sandbox</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #06b6d4;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 20px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+    label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+    input, select, textarea {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    textarea { width: 100%; min-height: 330px; font-family: ui-monospace, Consolas, monospace; line-height: 1.4; }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #042f2e; }
+    .btn-green { background: var(--green); color: #022c22; }
+    .btn-amber { background: var(--amber); color: #451a03; }
+    .btn-red { background: var(--red); color: #fff; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .SUITABLE { background: rgba(16,185,129,0.2); color: var(--green); }
+    .BORDERLINE { background: rgba(245,158,11,0.2); color: var(--amber); }
+    .NOT_SUITABLE { background: rgba(239,68,68,0.2); color: var(--red); }
+    pre {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      overflow-x: auto;
+      max-height: 220px;
+    }
+    .status-line { font-size: 13px; color: var(--accent); margin-top: 8px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Asaraf AI Voice Interviewer & Telecaller Sandbox</h1>
+  <div class="sub">Gemini Live Native Speech-to-Speech • Outbound PSTN Phone Calls + Zero-Cost Direct Mic Testing</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>Brand</label>
+          <select id="brandSelect" onchange="syncControlsToJson()">
+            <option value="Asaraf Academy">Asaraf Academy</option>
+            <option value="Asaraf Pvt Ltd">Asaraf Pvt Ltd</option>
+          </select>
+        </div>
+        <div>
+          <label>Candidate Phone (E.164)</label>
+          <input id="phoneInput" type="text" value="+919876543210" oninput="syncControlsToJson()" />
+        </div>
+        <div>
+          <label>Speaking Pace</label>
+          <select id="paceSelect" onchange="syncControlsToJson()">
+            <option value="normal">normal</option>
+            <option value="slow">slow</option>
+            <option value="fast">fast</option>
+          </select>
+        </div>
+      </div>
+
+      <label>SessionState JSON</label>
+      <textarea id="stateJson" oninput="syncJsonToControls()"></textarea>
+
+      <div class="row" style="margin-top: 12px;">
+        <button class="btn-primary" onclick="placeCall('pstn', false)">Call Phone Now (PSTN)</button>
+        <button class="btn-green" onclick="startDirectCall()">Test Direct Mic Call ($0)</button>
+        <button class="btn-amber" onclick="placeCall('pstn', true)">Resume Interrupted Call</button>
+        <button class="btn-red" id="hangupBtn" style="display:none;" onclick="stopDirectCall()">End Direct Mic</button>
+        <div id="micMeterWrap" style="display:none; align-items:center; gap:6px;">
+          <span style="font-size:12px; color:var(--muted);">Mic:</span>
+          <div style="width:90px; height:10px; background:#0f172a; border:1px solid var(--border); border-radius:999px; overflow:hidden;">
+            <div id="micLevelBar" style="width:0%; height:100%; background:var(--green); transition:width 60ms linear;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="status-line" id="statusLine">Ready.</div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <strong>Live Checkpoint &amp; Audit Monitor</strong>
+        <div class="row" style="margin:0; gap:6px;">
+          <button class="btn-primary" onclick="pollSession()">Refresh</button>
+          <button class="btn-green" onclick="downloadTranscriptTxt()">Download Conversation (.txt)</button>
+          <button class="btn-amber" onclick="window.open('/api/exports/master.csv', '_blank')">Download Master Sheet (.csv)</button>
+        </div>
+      </div>
+
+      <div id="verdictBox" style="margin-bottom: 12px;"></div>
+      <div id="audioBox" style="margin-bottom: 12px;"></div>
+
+      <label>Working Memory &amp; Checkpoint State</label>
+      <pre id="checkpointView">{}</pre>
+
+      <label>Live Transcript</label>
+      <pre id="transcriptView">[]</pre>
+    </div>
+  </div>
+
+  <script>
+    const defaultState = {
+      session_id: "sess_asaraf_001",
+      brand_name: "Asaraf Academy",
+      interviewer_name: "Neha",
+      candidate_phone: "+919876543210",
+      speaking_pace: "normal",
+      candidate_profile: {
+        name: "Karthik",
+        applied_role: "Academic Counselor & Telecaller",
+        experience_summary: "2 years in edtech inside sales, handled 60+ daily outbound calls and parent counseling.",
+        languages: ["English", "Tamil"]
+      },
+      evaluation_rules: [
+        { id: "rule_1_outbound_metrics", topic: "Verify daily call volume and monthly conversion numbers", required: true },
+        { id: "rule_2_objection_handling", topic: "Real example of handling an angry or price-hesitant parent", required: true }
+      ],
+      checkpoint: {
+        current_stage: "GREETING",
+        completed_rules: [],
+        roleplay_notes: null,
+        end_confirmed: false
+      }
+    };
+
+    document.getElementById("stateJson").value = JSON.stringify(defaultState, null, 2);
+
+    let pollTimer = null;
+    let directWs = null;
+    let audioCtx = null;
+    let micStream = null;
+
+    function syncControlsToJson() {
+      try {
+        const obj = JSON.parse(document.getElementById("stateJson").value);
+        obj.brand_name = document.getElementById("brandSelect").value;
+        obj.candidate_phone = document.getElementById("phoneInput").value.trim();
+        obj.speaking_pace = document.getElementById("paceSelect").value;
+        document.getElementById("stateJson").value = JSON.stringify(obj, null, 2);
+      } catch (_) {}
+    }
+
+    function syncJsonToControls() {
+      try {
+        const obj = JSON.parse(document.getElementById("stateJson").value);
+        if (obj.brand_name) document.getElementById("brandSelect").value = obj.brand_name;
+        if (obj.candidate_phone) document.getElementById("phoneInput").value = obj.candidate_phone;
+        if (obj.speaking_pace) document.getElementById("paceSelect").value = obj.speaking_pace;
+      } catch (_) {}
+    }
+
+    async function placeCall(mode, isResume = false) {
+      const statusEl = document.getElementById("statusLine");
+      try {
+        syncControlsToJson();
+        const state = JSON.parse(document.getElementById("stateJson").value);
+        statusEl.textContent = isResume ? "Resuming interrupted call..." : "Initiating fresh call...";
+        const res = await fetch("/api/call/outbound", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state, mode, is_resume: isResume })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Call failed");
+        statusEl.textContent = `Call started (${data.mode}) • Reconnect: ${data.is_reconnect} • Remaining rules: ${data.remaining_rules.join(", ") || "none"}`;
+        startPolling(state.session_id);
+        return data;
+      } catch (err) {
+        statusEl.textContent = "Error: " + err.message;
+        return null;
+      }
+    }
+
+    function startPolling(sessionId) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollSession(sessionId);
+      pollTimer = setInterval(() => pollSession(sessionId), 2000);
+    }
+
+    async function pollSession(explicitId) {
+      let sessionId = explicitId;
+      if (!sessionId) {
+        try { sessionId = JSON.parse(document.getElementById("stateJson").value).session_id; } catch (_) { return; }
+      }
+      try {
+        const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("checkpointView").textContent = JSON.stringify(
+          { working_memory: data.state.working_memory, checkpoint: data.state.checkpoint },
+          null,
+          2
+        );
+        document.getElementById("transcriptView").textContent = JSON.stringify(data.transcript, null, 2);
+
+        if (data.has_audio) {
+          document.getElementById("audioBox").innerHTML =
+            `<label>Call Recording</label><audio controls src="/api/sessions/${encodeURIComponent(sessionId)}/audio?t=${Date.now()}" style="width:100%;"></audio>`;
+        }
+        if (data.verdict) {
+          const v = data.verdict;
+          document.getElementById("verdictBox").innerHTML =
+            `<span class="badge ${v.suitability_verdict}">${v.suitability_verdict} (${v.overall_score}/100)</span>
+             <p style="font-size:13px;margin:6px 0 0;">${v.hiring_recommendation}</p>`;
+        }
+      } catch (_) {}
+    }
+
+    function downloadTranscriptTxt() {
+      try {
+        const sessionId = JSON.parse(document.getElementById("stateJson").value).session_id;
+        window.open(`/api/sessions/${encodeURIComponent(sessionId)}/transcript.txt`, "_blank");
+      } catch (_) {}
+    }
+
+    function downsampleTo16kInt16(f32, inputRate) {
+      if (inputRate === 16000) {
+        const out = new Int16Array(f32.length);
+        for (let i = 0; i < f32.length; i++) {
+          const s = Math.max(-1, Math.min(1, f32[i]));
+          out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        return out;
+      }
+      const ratio = inputRate / 16000;
+      const outLen = Math.floor(f32.length / ratio);
+      const out = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const pos = i * ratio;
+        const idx = Math.floor(pos);
+        const frac = pos - idx;
+        const s0 = f32[idx] || 0;
+        const s1 = f32[Math.min(idx + 1, f32.length - 1)] || 0;
+        const s = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac));
+        out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      return out;
+    }
+
+    let activeSources = [];
+
+    async function startDirectCall() {
+      const data = await placeCall("direct", false);
+      if (!data) return;
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      directWs = new WebSocket(`${proto}://${location.host}${data.ws_url}`);
+      directWs.binaryType = "arraybuffer";
+
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+
+      const source = audioCtx.createMediaStreamSource(micStream);
+      const processor = audioCtx.createScriptProcessor(2048, 1, 1);
+      const silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
+
+      processor.onaudioprocess = (e) => {
+        if (!directWs || directWs.readyState !== WebSocket.OPEN) return;
+        const f32 = e.inputBuffer.getChannelData(0);
+        const i16 = downsampleTo16kInt16(f32, audioCtx.sampleRate);
+        let sumSq = 0;
+        for (let i = 0; i < i16.length; i++) sumSq += i16[i] * i16[i];
+        const rms = Math.sqrt(sumSq / Math.max(1, i16.length));
+        const pct = Math.min(100, Math.round((rms / 4000) * 100));
+        document.getElementById("micLevelBar").style.width = pct + "%";
+        directWs.send(i16.buffer);
+      };
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
+
+      let playAt = audioCtx.currentTime;
+      directWs.onmessage = (evt) => {
+        if (typeof evt.data === "string") {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "interrupted") {
+            activeSources.forEach(s => { try { s.stop(); } catch (_) {} });
+            activeSources = [];
+            playAt = audioCtx.currentTime;
+          }
+          if (msg.type === "error") document.getElementById("statusLine").textContent = msg.message;
+          return;
+        }
+        const i16 = new Int16Array(evt.data);
+        const f32 = new Float32Array(i16.length);
+        for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+        const buf = audioCtx.createBuffer(1, f32.length, 24000);
+        buf.getChannelData(0).set(f32);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+        if (playAt < now) playAt = now;
+        src.start(playAt);
+        activeSources.push(src);
+        src.onended = () => { activeSources = activeSources.filter(x => x !== src); };
+        playAt += buf.duration;
+      };
+
+      document.getElementById("hangupBtn").style.display = "inline-block";
+      document.getElementById("micMeterWrap").style.display = "flex";
+    }
+
+    function stopDirectCall() {
+      if (directWs) {
+        try { directWs.send(JSON.stringify({ type: "stop" })); directWs.close(); } catch (_) {}
+      }
+      if (micStream) micStream.getTracks().forEach(t => t.stop());
+      if (audioCtx) audioCtx.close();
+      document.getElementById("hangupBtn").style.display = "none";
+      document.getElementById("micMeterWrap").style.display = "none";
+      document.getElementById("micLevelBar").style.width = "0%";
+      document.getElementById("statusLine").textContent = "Direct call ended.";
+    }
+  </script>
+</body>
+</html>
