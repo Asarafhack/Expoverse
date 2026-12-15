@@ -1,0 +1,40 @@
+name: expoverse_mobile
+description: ExpoVerse — Intelligent Exhibition Digital Twin mobile app (Android & iOS).
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+  dio: ^5.7.0
+  flutter_secure_storage: ^9.2.2
+  maplibre_gl: ^0.22.0
+  mobile_scanner: ^6.0.2
+  hive_flutter: ^1.1.0
+  lucide_icons: ^0.257.0
+  geolocator: ^13.0.2
+  flutter_compass: ^0.8.1
+  pedometer: ^4.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/expoverse_icon.png"
+  adaptive_icon_background: "#0A192F"
+  adaptive_icon_foreground: "assets/icon/expoverse_foreground.png"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo/expoverse_logo.png
